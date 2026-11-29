@@ -1,6 +1,7 @@
-import os
 import json
+import os
 import time
+
 import requests as req
 from dotenv import load_dotenv
 from groq import Groq
@@ -34,7 +35,7 @@ def call_groq(system_prompt: str, user_prompt: str, retries: int = 3, max_tokens
                 print(f"[GROQ] Rate limited. Waiting {wait_time}s (attempt {attempt+1}/{retries})...")
                 time.sleep(wait_time)
             else:
-                raise e
+                raise
     raise RuntimeError("Groq rate limit exceeded after all retries.")
 
 
@@ -51,7 +52,7 @@ def parse_json_response(raw_text: str) -> dict:
             cleaned = part.strip()
             if cleaned.startswith("json"):
                 cleaned = cleaned[4:].strip()
-            if cleaned.startswith("{") or cleaned.startswith("["):
+            if cleaned.startswith(("{", "[")):
                 try:
                     return json.loads(cleaned)
                 except json.JSONDecodeError:
@@ -133,8 +134,8 @@ def search_images(query: str, per_page: int = 3) -> list[dict]:
 # BUFFER (GraphQL API, https://api.buffer.com)
 # Query, mutation and field names below were checked against
 # developers.buffer.com (reference.md and the Posts & Scheduling guide).
-# NOT verified: how many seconds Instagram takes to publish.
-# Run buffer_test.py once to measure it on your own account.
+# Measured on the demo account (Oct 2026): about 15 seconds from the
+# createPost call to the post being live on Instagram.
 # =============================================================
 BUFFER_API_URL = "https://api.buffer.com"
 

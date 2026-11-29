@@ -1,12 +1,14 @@
 import time
-from typing import TypedDict, Optional, Annotated
-from langgraph.graph import StateGraph, END
+from typing import Annotated, TypedDict
+
+from langgraph.graph import END, StateGraph
+
 from agents import (
+    fetch_site_images,
+    run_content_agent,
+    run_customer_agent,
     run_market_agent,
     run_website_agent,
-    fetch_site_images,
-    run_customer_agent,
-    run_content_agent,
 )
 
 
@@ -16,12 +18,12 @@ def take_last(a, b):
 
 class GraphState(TypedDict):
     idea: str
-    founder_context: Optional[dict]
-    market_summary: Optional[dict]
-    website_content: Optional[dict]
-    site_images: Optional[list]
-    customers: Optional[dict]
-    content: Optional[dict]
+    founder_context: dict | None
+    market_summary: dict | None
+    website_content: dict | None
+    site_images: list | None
+    customers: dict | None
+    content: dict | None
     # Two parallel nodes both write status, so it needs a reducer.
     status: Annotated[str, take_last]
 

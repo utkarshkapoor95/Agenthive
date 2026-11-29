@@ -1,8 +1,8 @@
 import re
 import time
-from urllib.parse import urlparse, quote_plus
+from urllib.parse import quote_plus, urlparse
 
-from tools import call_groq, parse_json_response, search_web, search_images
+from tools import call_groq, parse_json_response, search_images, search_web
 
 # Set to False to skip the 30-day plan call inside the Content agent
 # (saves one Groq call per run).
@@ -191,7 +191,7 @@ def _attach_competitor_websites(competitors: list, web_results: list, city: str 
             comp["website"] = f"https://www.google.com/search?q={quote_plus(search_q)}"
 
 
-def run_market_agent(idea: str, context: dict = None) -> dict:
+def run_market_agent(idea: str, context: dict | None = None) -> dict:
     print("\n[MARKET AGENT] Starting...")
     try:
         prompt = build_context_string(idea, context) if context else f"Business idea: {idea}"
@@ -279,7 +279,7 @@ You MUST respond with ONLY valid JSON:
 }"""
 
 
-def run_website_agent(idea: str, market_summary: dict, context: dict = None) -> dict:
+def run_website_agent(idea: str, market_summary: dict, context: dict | None = None) -> dict:
     print("\n[WEBSITE AGENT] Starting...")
     try:
         market_summary = market_summary or {}
@@ -360,7 +360,7 @@ You MUST respond with the COMPLETE updated website JSON (same structure as the o
 No markdown fences, no extra text, ONLY the full JSON object."""
 
 
-def run_website_edit(current_website: dict, edit_request: str, idea: str, context: dict = None) -> dict:
+def run_website_edit(current_website: dict, edit_request: str, idea: str, context: dict | None = None) -> dict:
     """Re-run the website agent with an edit request from the founder."""
     print(f"\n[WEBSITE EDIT] Request: {edit_request[:100]}")
     try:
@@ -418,14 +418,96 @@ You MUST respond with ONLY valid JSON:
 
 
 def _clean_phone(raw: str) -> str:
-    raw = str(raw or "").strip()
-    digits = re.sub(r"\D", "", raw)
-    return raw if 7 <= len(digits) <= 15 else ""
+    """
+    Keep only strings that look like a real Indian phone number.
+
+    The old rule accepted anything with 7 to 15 digits, which let broken
+    fragments reach the screen: a live run showed "91 95382 0" as a
+    contact number. A half-captured number is worse than no number, so
+    this normalises the string and then insists on a shape that actually
+    exists: a 10-digit mobile, a landline with its STD code, or a
+    1800/1860 toll-free line.
+    """
+    digits = re.sub(r"\D", "", str(raw or ""))
+    digits = digits.removeprefix("00")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) in (11, 12) and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 10 and digits[0] in "6789":
+        return digits                                    # mobile
+    if len(digits) in (10, 11) and digits.startswith(("1800", "1860")):
+        return digits                                    # toll-free helpline
+    if len(digits) in (10, 11) and digits[0] in "12345678":
+        return digits                                    # landline incl. STD code
+    return ""
 
 
 def _clean_email(raw: str) -> str:
     raw = str(raw or "").strip()
     return raw if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", raw) else ""
+
+
+# Words that appear in half the organisation names in India and so say
+# nothing about WHICH organisation a search result is talking about.
+_GENERIC_NAME_WORDS = {
+    "association", "bank", "center", "centre", "clinic", "club", "college",
+    "company", "coop", "cooperative", "corp", "fitness", "group", "hospital",
+    "hotel", "housing", "india", "indian", "limited", "office", "offices",
+    "private", "restaurant", "school", "service", "services", "society",
+    "solution", "solutions", "trust",
+}
+
+
+def _name_tokens(name: str) -> list:
+    """The distinctive words in an organisation's name."""
+    return [t for t in _norm(name).split() if len(t) > 3 and t not in _GENERIC_NAME_WORDS]
+
+
+def _mentions_target(result: dict, tokens: list) -> bool:
+    """
+    True when a search result is actually about this organisation.
+
+    Without this check the contact search harvests from any page the query
+    returns. Searching for "SBI Karamchari Coop Housing Society" pulled
+    State Bank of India's national helpline, because a big brand's own
+    pages outrank a housing society's.
+    """
+    if not tokens:
+        return True
+    blob = _norm(result.get("title", "") + " " + result.get("content", ""))
+    return any(t in blob for t in tokens)
+
+
+def _pick_phone(text: str) -> str:
+    """First plausible number in the text, preferring a direct line."""
+    found = []
+    for raw in re.findall(r"(?:\+?91[\s-]?)?\d[\d\s().-]{7,14}\d", text):
+        cleaned = _clean_phone(raw)
+        if cleaned and cleaned not in found:
+            found.append(cleaned)
+    # A toll-free helpline usually belongs to the parent brand rather than
+    # the branch the founder wants, so take an ordinary number first.
+    direct = [c for c in found if not c.startswith(("1800", "1860"))]
+    if direct:
+        return direct[0]
+    return found[0] if found else ""
+
+
+def _pick_email(text: str, host: str, tokens: list) -> str:
+    """First plausible address, preferring one on the organisation's own domain."""
+    found = []
+    for raw in re.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", text):
+        cleaned = _clean_email(raw)
+        if cleaned and cleaned not in found:
+            found.append(cleaned)
+    for addr in found:
+        domain = addr.split("@")[-1].lower()
+        if host and (host in domain or domain in host):
+            return addr
+        if any(t in domain for t in tokens):
+            return addr
+    return found[0] if found else ""
 
 
 def _host(url: str) -> str:
@@ -435,7 +517,7 @@ def _host(url: str) -> str:
         return ""
 
 
-def run_customer_agent(idea: str, market_summary: dict, context: dict = None) -> dict:
+def run_customer_agent(idea: str, market_summary: dict, context: dict | None = None) -> dict:
     print("\n[CUSTOMER FINDER] Starting...")
     city = (context or {}).get("city", "")
     try:
@@ -505,24 +587,23 @@ def run_customer_agent(idea: str, market_summary: dict, context: dict = None) ->
                 contact_query = f"{target['name']} {city} contact phone email"
                 print(f"[CUSTOMER FINDER] Contact search: {contact_query}")
                 contact_results = search_web(contact_query, max_results=3)
-                all_text = " ".join(r.get("content", "") + " " + r.get("title", "") for r in contact_results)
+
+                # Only harvest from pages that actually name this organisation.
+                tokens = _name_tokens(target["name"])
+                relevant = [r for r in contact_results if _mentions_target(r, tokens)]
+                if not relevant:
+                    print(f"[CUSTOMER FINDER] No on-topic page for {target['name']}, left blank")
+                    time.sleep(1)
+                    continue
+
+                all_text = " ".join(r.get("content", "") + " " + r.get("title", "") for r in relevant)
                 if not target["phone"]:
-                    phones = re.findall(r"(?:\+91[\s-]?)?(?:\d[\d\s-]{7,12}\d)", all_text)
-                    for p in phones:
-                        cleaned_p = _clean_phone(p)
-                        if cleaned_p:
-                            target["phone"] = cleaned_p
-                            break
+                    target["phone"] = _pick_phone(all_text)
                 if not target["email"]:
-                    emails = re.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", all_text)
-                    for e in emails:
-                        cleaned_e = _clean_email(e)
-                        if cleaned_e:
-                            target["email"] = cleaned_e
-                            break
+                    target["email"] = _pick_email(all_text, _host(target.get("url", "")), tokens)
                 # Also try to upgrade the URL if it was a maps fallback
-                if "google.com/maps/search" in target["url"] and contact_results:
-                    for r in contact_results:
+                if "google.com/maps/search" in target["url"] and relevant:
+                    for r in relevant:
                         rurl = r.get("url", "")
                         if rurl.startswith("http") and "google.com" not in rurl:
                             target["url"] = rurl
@@ -610,7 +691,7 @@ def _fetch_post_images(posts: list, idea: str) -> None:
 
 
 def run_content_agent(idea: str, market_summary: dict, website_content: dict,
-                      customers: dict, context: dict = None) -> dict:
+                      customers: dict, context: dict | None = None) -> dict:
     print("\n[CONTENT AGENT] Starting...")
     context = context or {}
     website_content = website_content or {}

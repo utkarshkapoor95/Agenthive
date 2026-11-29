@@ -1,0 +1,25 @@
+# Ruff configuration for AgentHive.
+#
+# The CI lint step is a blocking gate (no "|| true"), so every rule
+# switched off below is a deliberate decision, not noise being hidden.
+
+target-version = "py312"
+line-length = 120
+
+[lint]
+ignore = [
+    # BLE001 - blind "except Exception".
+    # Every agent body and every outside API call is wrapped this way on
+    # purpose. If Groq, Tavily, Pexels or Buffer misbehaves, the agent
+    # returns a fallback and the pipeline finishes with degraded output
+    # instead of the whole run dying. Narrowing these would mean guessing
+    # every exception four third-party SDKs can raise, and getting that
+    # guess wrong turns a recoverable hiccup into a 500.
+    "BLE001",
+    # UP017 - datetime.UTC instead of datetime.timezone.utc.
+    # datetime.UTC only exists on Python 3.11+. The droplet's interpreter
+    # is not pinned anywhere in this repo, and timezone.utc works on every
+    # version, so the old spelling stays. Not worth a production risk for
+    # a style point.
+    "UP017",
+]

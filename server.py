@@ -1,10 +1,10 @@
-import os
-import re
 import copy
 import html
+import os
+import re
+import threading
 import time
 import uuid
-import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,14 +14,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from graph import graph, AGENT_ORDER, DEPENDENCIES
-from agents import run_intake_agent, run_website_edit, fetch_site_images
+from agents import fetch_site_images, run_intake_agent, run_website_edit
+from graph import AGENT_ORDER, DEPENDENCIES, graph
 from tools import (
     BufferError,
-    buffer_get_channel,
-    buffer_publish_now,
-    buffer_get_post,
     buffer_delete_post,
+    buffer_get_channel,
+    buffer_get_post,
+    buffer_publish_now,
 )
 
 load_dotenv()
@@ -241,12 +241,16 @@ def generate_website_html(website_content: dict, images: list) -> str:
         "{{TESTIMONIALS_HTML}}": testimonials_html,
         "{{PRICING_HTML}}": pricing_html,
         "{{FAQ_HTML}}": faq_html,
-        "{{CONTACT_PHONE}}": "+91 98765 43210",
+        # Placeholders, and they must LOOK like placeholders. The old values
+        # were a plausible phone number and a wa.me link to a made-up number,
+        # so a visitor clicking them started a real chat with a stranger. The
+        # social links pointed at handles that may belong to someone else.
+        "{{CONTACT_PHONE}}": "Add your phone number",
         "{{CONTACT_EMAIL}}": f"info@{slug}.com",
-        "{{CONTACT_WHATSAPP}}": f"https://wa.me/919876543210?text=Hi%20{slug}",
-        "{{SOCIAL_INSTAGRAM}}": f"https://instagram.com/{slug}",
-        "{{SOCIAL_TWITTER}}": f"https://twitter.com/{slug}",
-        "{{SOCIAL_FACEBOOK}}": f"https://facebook.com/{slug}",
+        "{{CONTACT_WHATSAPP}}": "#contact",
+        "{{SOCIAL_INSTAGRAM}}": "#contact",
+        "{{SOCIAL_TWITTER}}": "#contact",
+        "{{SOCIAL_FACEBOOK}}": "#contact",
     }
     out = template
     for key, val in values.items():

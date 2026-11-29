@@ -566,7 +566,10 @@ function renderWebsite(w){
 function renderCustomers(c){
   const segs = arr(c.segments);
   if (!segs.length) return '<p class="empty">The Customer finder could not find named organizations this time. Try again in a minute.</p>';
-  return segs.map((s) => {
+  const disclaimer = '<p class="why" style="margin-bottom:14px"><strong>Verify before you contact.</strong> ' +
+    'These organizations and their details come from live web search, not from a verified directory. ' +
+    'Check the number or address on the organization\'s own site before you reach out.</p>';
+  return disclaimer + segs.map((s) => {
     const targets = arr(s.targets).map((t) => {
       const site = safeUrl(t.url);
       const contacts = [];

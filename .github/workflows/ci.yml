@@ -26,7 +26,7 @@ jobs:
           pip install ruff
 
       - name: Run Ruff linter
-        run: ruff check . --output-format=github || true
+        run: ruff check . --output-format=github
 
       - name: Verify dependencies installed
         run: |

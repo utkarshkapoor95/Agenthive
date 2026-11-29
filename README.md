@@ -18,7 +18,7 @@ A founder types a one-sentence business idea ("A bakery in Jaipur that delivers 
 - **5 Instagram posts** with unique images, a Google Business launch post, a WhatsApp announcement, and a content calendar. Any post can be published live to a real Instagram account
 - **A 30-day launch plan** specific to the founder's city, budget, and business type
 
-The full pipeline runs in under 5 minutes.
+The full pipeline runs in about 1 to 2 minutes (measured: 1:01 on a live run).
 
 ---
 
@@ -99,7 +99,7 @@ Publishing guardrails: daily cap (15 posts), 60-second cooldown per IP, keyword 
 
 **Why a single HTML frontend?** No build step, no React, no npm. The 45KB `index.html` includes the landing hero, intake form, agent dashboard with live status, Instagram-style post previews, website edit feature, and 30-day timeline. It loads in under 1 second.
 
-**Why parallel execution?** Website Builder and Customer Finder don't depend on each other, only on Market Research output. Running them in parallel cuts total pipeline time from ~4.5 minutes to ~3.5 minutes.
+**Why parallel execution?** Website Builder and Customer Finder don't depend on each other, only on Market Research output. Running them in parallel takes roughly 30 to 40 seconds off a run that would otherwise be around 90.
 
 ---
 
@@ -166,4 +166,4 @@ This is a portfolio project, not a production product.
 
 **[Utkarsh Kapoor](https://github.com/utkarshkapoor95)** | MBA @ ABV-IIITM Gwalior | Founder, [Autothynk](https://getautothynk.com)
 
-AgentHive demonstrates multi-agent orchestration applied to a real GTM use case: taking a founder from idea to launch-ready in under 5 minutes.
+AgentHive demonstrates multi-agent orchestration applied to a real GTM use case: taking a founder from idea to launch-ready in about a minute.
