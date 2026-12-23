@@ -637,7 +637,9 @@ function renderPublish(){
   } else if (pub.state === 'sending' || pub.state === 'pending') {
     html = '<div class="live-box" aria-live="polite"><h5><span class="spinner"></span>Publishing</h5><p>Sending the post to Instagram. <span id="pubSecs">' + mmss((Date.now() - pub.started) / 1000) + '</span> so far.</p></div>';
   } else if (pub.state === 'slow') {
-    html = '<div class="live-box"><h5>Still sending</h5><p>Instagram is taking longer than usual. Check the demo account in a minute.</p><div class="live-actions">' + profileLink + '</div></div>';
+    html = '<div class="live-box" aria-live="polite"><h5><span class="spinner"></span>Still sending</h5><p>Instagram is slower than usual right now. The post is on its way, and this box will change to Live as soon as it is up. <span id="pubSecs">' + mmss((Date.now() - pub.started) / 1000) + '</span> so far.</p><div class="live-actions">' + profileLink + '</div></div>';
+  } else if (pub.state === 'gaveup') {
+    html = '<div class="live-box"><h5>Still on its way</h5><p>Instagram is taking much longer than usual. The post is queued and should appear on the demo account soon.</p><div class="live-actions">' + profileLink + '</div></div>';
   } else if (pub.state === 'live') {
     const link = safeUrl(pub.link);
     html = '<div class="live-box live" aria-live="polite"><h5>Live now</h5><p>This post just went live on the AgentHive demo account. With the full kit, it posts to your account on your schedule.</p><div class="live-actions">' +
@@ -667,18 +669,25 @@ async function publishDemo(postIndex){
 }
 
 function startPublishWatch(){
-  clearInterval(pubPoll); clearInterval(pubClock);
+  clearTimeout(pubPoll); clearInterval(pubClock);
   pubClock = setInterval(() => { const s = $('pubSecs'); if (s) s.textContent = mmss((Date.now() - pub.started) / 1000); }, 1000);
-  pubPoll = setInterval(async () => {
+  // Buffer usually puts the post on Instagram in under a minute, but on a slow
+  // day it can take 10 minutes or more. Keep checking for 20 minutes: every
+  // 5 seconds at first, then every 30 seconds so we stay well inside Buffer's daily request limit.
+  const check = async () => {
+    const waited = Date.now() - pub.started;
     try {
       const r = await api('/publish-status/' + encodeURIComponent(pub.postId));
-      if (r.state === 'live') { pub = {state:'live', link:r.link}; stopPublishWatch(); loadConfig().then(renderPublish); renderPublish(); }
-      else if (r.state === 'failed') { pub = {state:'failed', message:r.message}; stopPublishWatch(); renderPublish(); }
-      else if (Date.now() - pub.started > 300000) { pub = {state:'slow'}; stopPublishWatch(); renderPublish(); }
+      if (r.state === 'live') { pub = {state:'live', link:r.link}; stopPublishWatch(); loadConfig().then(renderPublish); renderPublish(); return; }
+      if (r.state === 'failed') { pub = {state:'failed', message:r.message}; stopPublishWatch(); renderPublish(); return; }
     } catch (e) { /* keep trying until the time limit */ }
-  }, 5000);
+    if (waited > 1200000) { pub = {state:'gaveup'}; stopPublishWatch(); renderPublish(); return; }
+    if (waited > 120000 && pub.state !== 'slow') { pub.state = 'slow'; renderPublish(); }
+    pubPoll = setTimeout(check, waited > 120000 ? 30000 : 5000);
+  };
+  pubPoll = setTimeout(check, 5000);
 }
-function stopPublishWatch(){ clearInterval(pubPoll); clearInterval(pubClock); }
+function stopPublishWatch(){ clearTimeout(pubPoll); clearInterval(pubClock); }
 
 /* ---------- website edit ---------- */
 function toggleEditBox(){
